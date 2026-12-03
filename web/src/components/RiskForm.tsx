@@ -9,6 +9,7 @@ import {
   radioLabel,
   btnBase,
   btnPrimary,
+  btnSecondary,
 } from '../lib/ui';
 
 interface RiskFormProps {
@@ -169,7 +170,7 @@ export function RiskForm({ form, error, onChange, onSubmit, onReset }: RiskFormP
         <button type="submit" className={`${btnBase} ${btnPrimary}`}>
           Calculate
         </button>
-        <button type="button" className={btnBase} onClick={onReset}>
+        <button type="button" className={`${btnBase} ${btnSecondary}`} onClick={onReset}>
           Reset
         </button>
       </div>

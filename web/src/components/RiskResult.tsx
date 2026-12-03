@@ -3,15 +3,24 @@ import gsap from 'gsap';
 import type { RiskResult as RiskResultData } from '../lib/framingham';
 import type { Explanation } from '../lib/api';
 import { prefersReducedMotion } from '../lib/animation';
-import { cardClass, headingClass, btnBase, btnPrimary, levelBg } from '../lib/ui';
+import { cardClass, headingClass, btnBase, btnPrimary, levelBg, spinnerClass } from '../lib/ui';
+
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
 
 interface RiskResultProps {
   result: RiskResultData | null;
   name: string;
   explanation: Explanation | null;
   explaining: boolean;
+  saveStatus: SaveStatus;
   onExplain: () => void;
 }
+
+const saveMessages: Record<Exclude<SaveStatus, 'idle'>, string> = {
+  saving: 'Saving to your history… (the server can take up to 30 seconds to wake up)',
+  saved: 'Saved to your history.',
+  failed: "Couldn't reach the server, so this result wasn't saved to your history.",
+};
 
 const statClass = 'm-0 text-[1.25rem] font-bold text-ink';
 const rowClass =
@@ -22,6 +31,7 @@ export function RiskResult({
   name,
   explanation,
   explaining,
+  saveStatus,
   onExplain,
 }: RiskResultProps) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -104,7 +114,14 @@ export function RiskResult({
                 onClick={onExplain}
                 disabled={explaining}
               >
-                {explaining ? 'Generating…' : 'Explain my result with AI'}
+                {explaining ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span className={spinnerClass} aria-hidden="true" />
+                    Generating…
+                  </span>
+                ) : (
+                  'Explain my result with AI'
+                )}
               </button>
             ) : (
               <div className="rounded-[10px] border border-tint-line bg-tint px-[1.1rem] py-4">
@@ -129,6 +146,17 @@ export function RiskResult({
               </div>
             )}
           </div>
+
+          <p
+            role="status"
+            aria-live="polite"
+            className={`mt-4 mb-0 flex items-center gap-2 text-[0.82rem] ${
+              saveStatus === 'failed' ? 'text-risk-high' : 'text-muted'
+            }`}
+          >
+            {saveStatus === 'saving' && <span className={spinnerClass} aria-hidden="true" />}
+            {saveStatus !== 'idle' && saveMessages[saveStatus]}
+          </p>
 
           <p data-reveal className="mt-5 mb-0 text-[0.78rem] text-faint">
             This estimate is for education only and is not a substitute for

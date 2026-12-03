@@ -13,9 +13,18 @@ export const fieldLabel = 'text-[0.82rem] font-semibold text-ink-soft';
 export const radioRow = 'flex gap-[1.1rem] pt-1';
 export const radioLabel = 'flex items-center gap-1.5 text-[0.9rem] text-ink-soft';
 
+// Buttons: btnBase is layout only, combined with exactly one colour variant.
+// The variants must not be mixed: with Tailwind, when two classes set the same
+// property (e.g. bg-surface and bg-brand) the one later in the generated CSS
+// wins, not the one later in className, which made the primary button white
+// with white text.
 export const btnBase =
-  'cursor-pointer rounded-lg border border-line-soft bg-surface px-[1.4rem] py-2.5 text-[0.95rem] font-semibold text-ink-soft';
+  'cursor-pointer rounded-lg border px-[1.4rem] py-2.5 text-[0.95rem] font-semibold';
 export const btnPrimary = 'border-brand bg-brand text-white hover:bg-brand-dark';
+// Small spinning ring for buttons and status lines (still for reduced motion).
+export const spinnerClass =
+  'inline-block size-[0.9em] shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent align-[-0.1em] motion-reduce:animate-none';
+export const btnSecondary = 'border-line-soft bg-surface text-ink-soft hover:bg-tint';
 
 // Literal strings so Tailwind's scanner keeps them.
 export const levelBg: Record<RiskResult['level'], string> = {

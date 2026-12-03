@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   calculateRisk,
   type PatientInput,
@@ -7,7 +7,7 @@ import {
 import { fetchRisk, fetchExplanation, type Explanation } from './lib/api';
 import { initialForm, type FormState } from './lib/form';
 import { RiskForm } from './components/RiskForm';
-import { RiskResult as RiskResultCard } from './components/RiskResult';
+import { RiskResult as RiskResultCard, type SaveStatus } from './components/RiskResult';
 import { HistoryTable } from './components/HistoryTable';
 import { useEntranceAnimation } from './hooks/useEntranceAnimation';
 import { useAssessmentHistory } from './hooks/useAssessmentHistory';
@@ -19,6 +19,10 @@ function App() {
   const [submittedInput, setSubmittedInput] = useState<PatientInput | null>(null);
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [explaining, setExplaining] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  // Increases on every Calculate/Reset so a slow save from an earlier
+  // calculation can't overwrite the status of a newer one.
+  const runRef = useRef(0);
 
   const pageRef = useEntranceAnimation<HTMLDivElement>();
   const { history, reload } = useAssessmentHistory();
@@ -28,8 +32,6 @@ function App() {
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setResult(null);
-    setExplanation(null);
 
     const input: PatientInput = {
       age: parseFloat(form.age),
@@ -51,22 +53,45 @@ function App() {
       return;
     }
 
-    setSubmittedInput(input);
-
+    // The in-browser calculator gives exactly the same results as the API
+    // (checked across every input combination), so show the result at once
+    // instead of waiting for the server, which can take ~30 s to wake up on
+    // Render's free plan. The API call then saves it to the history.
+    let local: RiskResult;
     try {
-      setResult(await fetchRisk(input));
+      local = calculateRisk(input);
+    } catch (validationError) {
+      setResult(null);
+      setExplanation(null);
+      setError(validationError instanceof Error ? validationError.message : 'Could not calculate the risk score.');
+      return;
+    }
+
+    // Pressing Calculate again with the same values while the save is still
+    // running would only add a duplicate history row.
+    if (saveStatus === 'saving' && JSON.stringify(input) === JSON.stringify(submittedInput)) {
+      return;
+    }
+
+    setSubmittedInput(input);
+    setExplanation(null);
+    setResult(local);
+
+    const run = ++runRef.current;
+    setSaveStatus('saving');
+    try {
+      await fetchRisk(input);
+      if (run !== runRef.current) return;
+      setSaveStatus('saved');
       reload();
-    } catch (apiError) {
-      // API down, so calculate locally instead.
-      try {
-        setResult(calculateRisk(input));
-      } catch {
-        setError(apiError instanceof Error ? apiError.message : 'Could not calculate the risk score.');
-      }
+    } catch {
+      if (run === runRef.current) setSaveStatus('failed');
     }
   };
 
   const onReset = () => {
+    runRef.current += 1;
+    setSaveStatus('idle');
     setForm(initialForm);
     setResult(null);
     setError(null);
@@ -111,6 +136,7 @@ function App() {
           name={form.name}
           explanation={explanation}
           explaining={explaining}
+          saveStatus={saveStatus}
           onExplain={onExplain}
         />
       </div>
