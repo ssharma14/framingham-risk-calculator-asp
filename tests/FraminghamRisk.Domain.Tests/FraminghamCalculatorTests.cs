@@ -81,4 +81,23 @@ public class FraminghamCalculatorTests
         var input = new PatientInput(45, Sex.Male, false, 120, 5.0, -1.0, false, false);
         Assert.Throws<ValidationException>(() => _calc.Calculate(input));
     }
+
+    [Theory]
+    [InlineData(121, 120, 5.0, 1.2)]   // age
+    [InlineData(45, 301, 5.0, 1.2)]    // systolic BP
+    [InlineData(45, 120, 20.1, 1.2)]   // total cholesterol
+    [InlineData(45, 120, 5.0, 10.5)]   // HDL
+    [InlineData(45, 120, double.NaN, 1.2)]
+    public void Calculate_ImplausiblyHighValues_Throw(int age, int bp, double chol, double hdl)
+    {
+        var input = new PatientInput(age, Sex.Male, false, bp, chol, hdl, false, false);
+        Assert.Throws<ValidationException>(() => _calc.Calculate(input));
+    }
+
+    [Fact]
+    public void Calculate_UpperLimits_AreAccepted()
+    {
+        var input = new PatientInput(120, Sex.Female, true, 300, 20, 10, true, true);
+        Assert.NotNull(_calc.Calculate(input));
+    }
 }

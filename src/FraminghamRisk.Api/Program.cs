@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using FraminghamRisk.Api.Ai;
 using FraminghamRisk.Api.Data;
 using FraminghamRisk.Domain;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,18 +24,34 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddSingleton<FallbackExplainer>();
 builder.Services.AddHttpClient<IRiskExplainer, LlmRiskExplainer>();
 
-// Per-IP rate limit on the AI endpoint.
+// Behind the host's proxy (Render, Cloud Run) every request arrives from the
+// proxy's IP. Read the client IP from X-Forwarded-For instead, taking only the
+// entry the proxy itself added (ForwardLimit = 1) so clients can't spoof it.
+// Without this, the per-IP limits below would be one shared limit for everyone.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// Per-IP rate limits: the AI endpoint (costs API calls) and saving
+// assessments (writes to the database).
+static RateLimitPartition<string> PerIp(HttpContext ctx, int permitsPerMinute) =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitsPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+        });
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("explain", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10,
-                Window = TimeSpan.FromMinutes(1),
-            }));
+    options.AddPolicy("explain", ctx => PerIp(ctx, 10));
+    options.AddPolicy("write", ctx => PerIp(ctx, 30));
 });
 
 // Serialize enums as strings instead of numbers.
@@ -50,12 +67,11 @@ string[] prodOrigins =
 ];
 builder.Services.AddCors(options =>
     options.AddPolicy(DevCors, policy =>
-    {
-        if (builder.Environment.IsDevelopment())
-            policy.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowAnyMethod();
-        else
-            policy.WithOrigins(prodOrigins).AllowAnyHeader().AllowAnyMethod();
-    }));
+        (builder.Environment.IsDevelopment()
+            ? policy.SetIsOriginAllowed(_ => true)
+            : policy.WithOrigins(prodOrigins))
+        .AllowAnyHeader()
+        .AllowAnyMethod()));
 
 var app = builder.Build();
 
@@ -70,6 +86,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders();
 app.UseCors(DevCors);
 app.UseRateLimiter();
 
@@ -95,7 +112,8 @@ app.MapPost("/api/assessments", async (
         return Results.BadRequest(new { error = ex.Message });
     }
 })
-.WithName("CreateAssessment");
+.WithName("CreateAssessment")
+.RequireRateLimiting("write");
 
 // History is scoped to the caller's session token; no token → empty list.
 app.MapGet("/api/assessments", async (AppDbContext db, HttpContext ctx, CancellationToken ct) =>
@@ -138,8 +156,12 @@ app.MapPost("/api/assessments/explain", async (
 
 app.Run();
 
+// The browser sends a random UUID. Ignore anything else (too long, odd
+// characters) so the header can't be used to stuff junk into the database.
 static string? SessionId(HttpContext ctx)
 {
     var id = ctx.Request.Headers["X-Session-Id"].FirstOrDefault();
-    return string.IsNullOrWhiteSpace(id) ? null : id;
+    if (string.IsNullOrWhiteSpace(id) || id.Length > 64)
+        return null;
+    return id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? id : null;
 }

@@ -47,78 +47,93 @@ public class FraminghamCalculator
     }
 
     private static string Column((string Male, string Female) row, Sex sex)
-        => sex == Sex.Male ? row.Male : row.Female;
+        => BySex(sex, row.Male, row.Female);
+
+    private static T BySex<T>(Sex sex, T male, T female) => sex == Sex.Male ? male : female;
+
+    // Checked in order; the first failing rule's message is reported.
+    private static readonly (Func<PatientInput, bool> IsInvalid, string Message)[] ValidationRules =
+    [
+        (i => i.Age < 30, "The Framingham calculator only applies to patients aged 30 and over."),
+        (i => i.SystolicBp < 10, "Enter a systolic blood pressure of at least 10 mmHg."),
+        // Written as !(x >= 0) so NaN fails too, matching the web app.
+        (i => !(i.TotalCholesterol >= 0), "Total cholesterol must be 0 or greater."),
+        (i => !(i.Hdl >= 0), "HDL must be 0 or greater."),
+        // Upper limits catch typos (e.g. 1200 instead of 120) and keep junk
+        // values out of the saved history.
+        (i => i.Age > 120, "Enter an age of 120 or less."),
+        (i => i.SystolicBp > 300, "Enter a systolic blood pressure of 300 mmHg or less."),
+        (i => i.TotalCholesterol > 20, "Total cholesterol must be 20 mmol/L or less."),
+        (i => i.Hdl > 10, "HDL must be 10 mmol/L or less."),
+    ];
 
     private static void Validate(PatientInput input)
     {
-        if (input.Age < 30)
-            throw new ValidationException(
-                "The Framingham calculator only applies to patients aged 30 and over.");
-        if (input.SystolicBp < 10)
-            throw new ValidationException("Enter a systolic blood pressure of at least 10 mmHg.");
-        if (input.TotalCholesterol < 0)
-            throw new ValidationException("Total cholesterol must be 0 or greater.");
-        if (input.Hdl < 0)
-            throw new ValidationException("HDL must be 0 or greater.");
+        var failed = Array.Find(ValidationRules, rule => rule.IsInvalid(input));
+        if (failed.Message is not null)
+            throw new ValidationException(failed.Message);
     }
 
-    private static int AgeScore(int age, Sex sex)
+    private static int AgeScore(int age, Sex sex) => age switch
     {
-        if (age <= 34) return 0;
-        if (age <= 39) return 2;
-        if (age <= 44) return sex == Sex.Male ? 5 : 4;
-        if (age <= 49) return sex == Sex.Male ? 7 : 5;
-        if (age <= 54) return sex == Sex.Male ? 8 : 7;
-        if (age <= 59) return sex == Sex.Male ? 10 : 8;
-        if (age <= 64) return sex == Sex.Male ? 11 : 9;
-        if (age <= 69) return sex == Sex.Male ? 13 : 10;
-        if (age <= 74) return sex == Sex.Male ? 14 : 11;
-        return sex == Sex.Male ? 15 : 12;
-    }
+        <= 34 => 0,
+        <= 39 => 2,
+        <= 44 => BySex(sex, 5, 4),
+        <= 49 => BySex(sex, 7, 5),
+        <= 54 => BySex(sex, 8, 7),
+        <= 59 => BySex(sex, 10, 8),
+        <= 64 => BySex(sex, 11, 9),
+        <= 69 => BySex(sex, 13, 10),
+        <= 74 => BySex(sex, 14, 11),
+        _ => BySex(sex, 15, 12),
+    };
 
-    private static int CholesterolScore(double chol, Sex sex)
+    private static int CholesterolScore(double chol, Sex sex) => chol switch
     {
-        if (chol < 4.1) return 0;
-        if (chol < 5.2) return 1;
-        if (chol < 6.2) return sex == Sex.Male ? 2 : 3;
-        if (chol <= 7.2) return sex == Sex.Male ? 3 : 4;
-        return sex == Sex.Male ? 4 : 5;
-    }
+        < 4.1 => 0,
+        < 5.2 => 1,
+        < 6.2 => BySex(sex, 2, 3),
+        <= 7.2 => BySex(sex, 3, 4),
+        _ => BySex(sex, 4, 5),
+    };
 
-    private static int HdlScore(double hdl)
+    private static int HdlScore(double hdl) => hdl switch
     {
-        if (hdl < 0.9) return 2;
-        if (hdl <= 1.19) return 1;
-        if (hdl <= 1.29) return 0;
-        if (hdl <= 1.6) return -1;
-        return -2;
-    }
+        < 0.9 => 2,
+        <= 1.19 => 1,
+        <= 1.29 => 0,
+        <= 1.6 => -1,
+        _ => -2,
+    };
 
+    // Each band gives (male, female) points for untreated and treated BP.
     private static int BloodPressureScore(int systolic, Sex sex, bool treated)
     {
-        if (systolic < 120)
-            return sex == Sex.Male ? (treated ? 0 : -2) : (treated ? -1 : -3);
-        if (systolic <= 129) return treated ? 2 : 0;
-        if (systolic <= 139) return treated ? 3 : 1;
-        if (systolic <= 149)
-            return sex == Sex.Male ? (treated ? 4 : 2) : (treated ? 5 : 2);
-        if (systolic <= 159)
-            return sex == Sex.Male ? (treated ? 4 : 2) : (treated ? 6 : 4);
-        return sex == Sex.Male ? (treated ? 5 : 3) : (treated ? 7 : 5);
+        var (untreated, onTreatment) = systolic switch
+        {
+            < 120 => ((-2, -3), (0, -1)),
+            <= 129 => ((0, 0), (2, 2)),
+            <= 139 => ((1, 1), (3, 3)),
+            <= 149 => ((2, 2), (4, 5)),
+            <= 159 => ((2, 4), (4, 6)),
+            _ => ((3, 5), (5, 7)),
+        };
+        var (male, female) = treated ? onTreatment : untreated;
+        return BySex(sex, male, female);
     }
 
-    private static int SmokingScore(bool smoker, Sex sex)
-        => !smoker ? 0 : (sex == Sex.Male ? 4 : 3);
+    private static int SmokingScore(bool smoker, Sex sex) => smoker ? BySex(sex, 4, 3) : 0;
 
-    private static int DiabetesScore(bool diabetic, Sex sex)
-        => !diabetic ? 0 : (sex == Sex.Male ? 3 : 4);
+    private static int DiabetesScore(bool diabetic, Sex sex) => diabetic ? BySex(sex, 3, 4) : 0;
 
     private static RiskLevel Level(string riskPercent)
     {
-        double v = double.Parse(
-            riskPercent.Replace("<", "").Replace(">", ""), CultureInfo.InvariantCulture);
-        if (v < 10) return RiskLevel.Low;
-        if (v >= 20) return RiskLevel.High;
-        return RiskLevel.Moderate;
+        double v = double.Parse(riskPercent.Trim('<', '>'), CultureInfo.InvariantCulture);
+        return v switch
+        {
+            < 10 => RiskLevel.Low,
+            >= 20 => RiskLevel.High,
+            _ => RiskLevel.Moderate,
+        };
     }
 }

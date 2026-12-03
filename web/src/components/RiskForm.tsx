@@ -81,6 +81,7 @@ export function RiskForm({ form, error, onChange, onSubmit, onReset }: RiskFormP
           <input
             type="number"
             min={30}
+            max={120}
             className={inputClass}
             value={form.age}
             onChange={(e) => onChange({ age: e.target.value })}
@@ -101,6 +102,7 @@ export function RiskForm({ form, error, onChange, onSubmit, onReset }: RiskFormP
           <input
             type="number"
             min={10}
+            max={300}
             className={inputClass}
             value={form.systolicBp}
             onChange={(e) => onChange({ systolicBp: e.target.value })}
@@ -122,6 +124,7 @@ export function RiskForm({ form, error, onChange, onSubmit, onReset }: RiskFormP
             type="number"
             step="0.1"
             min={0}
+            max={20}
             className={inputClass}
             value={form.totalCholesterol}
             onChange={(e) => onChange({ totalCholesterol: e.target.value })}
@@ -135,6 +138,7 @@ export function RiskForm({ form, error, onChange, onSubmit, onReset }: RiskFormP
             type="number"
             step="0.1"
             min={0}
+            max={10}
             className={inputClass}
             value={form.hdl}
             onChange={(e) => onChange({ hdl: e.target.value })}
