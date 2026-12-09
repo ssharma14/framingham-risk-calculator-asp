@@ -1,154 +1,89 @@
 # Framingham Risk Calculator
 
-A full-stack, AI-enabled web app that estimates a patient's **10-year cardiovascular
-disease risk** using the Framingham risk score. A typed C# domain service does the
-medical scoring, an ASP.NET Core API exposes it, a React + TypeScript SPA drives it, and an
-LLM turns the result into a plain-language explanation with lifestyle suggestions.
+Works out a patient's 10-year risk of cardiovascular disease using the Framingham risk score, then uses an LLM to write a short, plain-English report about the result.
 
-> Originally a legacy ASP.NET Web Forms page (now archived in [`legacy/`](legacy/)),
-> rebuilt as a modern, tested, deployable application.
+I first built this in 2018 as an ASP.NET Web Forms page where all the maths ran in browser JavaScript. That version is kept in [`legacy/`](legacy/). This is a rebuild with the scoring moved into C#, an ASP.NET Core API, and a React + TypeScript front end.
 
-> ⚠️ **Educational use only.** This is not a medical device and is not a substitute for
-> professional medical advice.
+Note: this is a learning project, not a medical tool. Don't use it to make health decisions.
 
----
+## What it does
 
-## Features
+You enter age, sex, systolic blood pressure (and whether it's treated), total cholesterol, HDL, smoking and diabetes. The API scores it using the Framingham point tables and returns:
 
-- **Accurate scoring** — the full Framingham point system (age, sex, blood pressure ±
-  treatment, total cholesterol, HDL, smoking, diabetes) implemented as a pure, unit-tested
-  C# domain library.
-- **REST API** — ASP.NET Core minimal API with OpenAPI, input validation, and rate limiting.
-- **Typed SPA** — React + TypeScript form and results, with a colour-coded
-  Low / Moderate / High risk badge and "heart age".
-- **Assessment history** — every calculation is persisted with **EF Core + SQLite** and
-  shown back as a "recent assessments" list. History is **scoped to the visitor's browser**
-  (a session token sent via header), so people only ever see their own results; no names are stored.
-  Provider can be swapped to **Postgres** without touching the rest of the app.
-- **AI explanation** — an "Explain my result" feature that grounds an LLM in the computed
-  result to produce a layperson summary + suggestions. Provider-agnostic (OpenAI-compatible;
-  defaults to **Groq**'s free tier) with a **local fallback** when no key is configured.
-- **Resilient** — the calculator also works offline (in-browser fallback) if the API is down.
-- **Deployable** — Dockerised API (runs on **Render**, Cloud Run, or any container host) +
-  static SPA on **Firebase Hosting**.
+- total points
+- 10-year risk as a percentage
+- "heart age"
+- a risk level: Low (under 10%), Moderate (10 to 20%) or High (20% and up)
 
----
+Each result is saved, and the page shows your recent assessments. History is tied to a random session id stored in your browser, so you only see your own results. No names are stored.
 
-## Architecture
+## The AI report
 
-```
-┌────────────────────┐      HTTPS / JSON (/api)     ┌──────────────────────────┐
-│  React + TS (Vite) │ ───────────────────────────▶ │  ASP.NET Core 10 Web API │
-│  form · results    │ ◀─────────────────────────── │  validation · rate limit │
-│  history · AI panel│                              └─────────────┬────────────┘
-└────────────────────┘                                            │
-                      ┌───────────────────┬────────────────────┬──┴────────────────┐
-                      ▼                   ▼                    ▼                   ▼
-            ┌──────────────────┐ ┌──────────────────┐ ┌────────────────┐ ┌──────────────────┐
-            │ FraminghamRisk.  │ │ EF Core + SQLite │ │ LlmRiskExplainer│ │ FallbackExplainer│
-            │ Domain (pure C#) │ │ session-scoped   │ │ (Groq / OpenAI- │ │ (local, no key)  │
-            │ calculator+tests │ │ history          │ │  compatible)    │ │                  │
-            └──────────────────┘ └──────────────────┘ └────────────────┘ └──────────────────┘
-```
+After calculating, you can click "Explain my result". The API sends the inputs and the computed score, risk %, heart age and risk level to an LLM. The LLM writes a short summary and a few lifestyle suggestions that fit that result. Someone at High risk with high blood pressure gets different advice from someone at Low risk who smokes.
 
-- **`FraminghamRisk.Domain`** — framework-free C#: models + `FraminghamCalculator`. Fully unit-testable.
-- **`FraminghamRisk.Api`** — minimal API endpoints, validation, rate limiting, EF Core
-  persistence, and AI orchestration.
-- **`web/`** — React + TypeScript SPA (Vite). Calls the API same-origin via a dev proxy
-  locally, and directly via `VITE_API_URL` (CORS-enabled) in production.
+A few things I was careful about:
 
----
+- The LLM never calculates the risk. The C# code does the scoring, and the model only explains the number it's given.
+- The system prompt tells it not to diagnose or prescribe, and to point people to a doctor.
+- The API key stays on the server. The browser only talks to my API.
+- It works with any OpenAI-compatible API. I use Groq because it has a free tier.
+- If no key is set or the call fails, `FallbackExplainer` builds a simpler report itself. It states the risk and heart age, and picks tips from rules (smoker, blood pressure 140 or over, cholesterol over 5.2), so the button always returns something.
+- The explain endpoint is rate limited.
 
-## Tech stack
+The code is in `src/FraminghamRisk.Api/Ai/`.
 
-| Area | Tech |
-| --- | --- |
-| Backend | C# / **.NET 10**, ASP.NET Core minimal API, OpenAPI |
-| Frontend | **React 19**, **TypeScript**, Vite |
-| Database | **EF Core** + **SQLite** (Postgres-ready), migrations |
-| Testing & CI | xUnit, **GitHub Actions** |
-| AI | OpenAI-compatible LLM (default **Groq**), server-side key, graceful fallback |
-| Infra | **Docker**, **Render** (or Cloud Run), **Firebase Hosting** |
+## How it's put together
 
----
+| Part | Folder | Notes |
+| --- | --- | --- |
+| Scoring | `src/FraminghamRisk.Domain` | Plain C#, no framework code, covered by xUnit tests |
+| API | `src/FraminghamRisk.Api` | ASP.NET Core (.NET 10) minimal API, validation, rate limiting, EF Core + SQLite, the AI explainers |
+| Front end | `web/` | React 19 + TypeScript, built with Vite, styled with Tailwind |
+| Tests | `tests/FraminghamRisk.Domain.Tests` | Score brackets, male/female tables, edge cases, bad input |
 
-## Project structure
+The front end also has a copy of the scoring, so the calculator still works if the API is down.
 
-```
-.
-├── src/
-│   ├── FraminghamRisk.Domain/   # pure C# scoring (models + calculator)
-│   └── FraminghamRisk.Api/      # ASP.NET Core API: Ai/, Data/ (EF Core), Migrations/
-├── tests/
-│   └── FraminghamRisk.Domain.Tests/   # xUnit tests
-├── web/                         # React + TypeScript SPA (Vite)
-├── legacy/                      # archived original ASP.NET Web Forms app
-├── .github/workflows/ci.yml     # CI: build + test (backend & frontend)
-├── Dockerfile                   # API container (Render / Cloud Run)
-├── render.yaml                  # Render Blueprint for the API
-├── firebase.json                # Firebase Hosting config (static SPA)
-├── DEPLOY.md                    # deployment guide
-└── FraminghamRisk.slnx          # solution
-```
+Hosting: the API runs in Docker on Render (`render.yaml`), and the front end is on Firebase Hosting. GitHub Actions builds and tests both on every push. See [DEPLOY.md](DEPLOY.md).
 
----
+## Running it locally
 
-## Run it locally
+You need the .NET 10 SDK and Node.js 20+.
 
-**Prerequisites:** [.NET 10 SDK](https://dotnet.microsoft.com/download) and Node.js 20+.
+Start the API:
 
-**1. API** (terminal 1):
 ```bash
 dotnet run --project src/FraminghamRisk.Api --urls http://localhost:5095
 ```
 
-**2. Web** (terminal 2):
-```bash
-cd web && npm install && npm run dev
-```
-
-Open the URL Vite prints (e.g. `http://localhost:5173`). The Vite dev server proxies `/api`
-to the API on `:5095`, so no CORS setup is needed. The SQLite database (`framingham.db`) is
-created automatically on first run via EF Core migrations — no manual setup required.
-
-**Optional — enable real AI** (otherwise the local fallback is used): get a free key at
-[console.groq.com](https://console.groq.com) and start the API with it set:
-```bash
-Llm__ApiKey=YOUR_GROQ_KEY dotnet run --project src/FraminghamRisk.Api --urls http://localhost:5095
-```
-
----
-
-## Test
+In another terminal, start the front end:
 
 ```bash
-dotnet test
+cd web
+npm install
+npm run dev
 ```
 
-The domain tests cover scoring brackets, male/female differences, table edge cases
-(`<1`, `>30`, `<30`, `>80`), and validation failures.
+Vite proxies `/api` to port 5095, so you don't need any CORS setup locally. The SQLite database is created on first run.
 
----
+To get real LLM reports instead of the fallback, get a free key from [console.groq.com](https://console.groq.com) and pass it in:
+
+```bash
+Llm__ApiKey=your_key dotnet run --project src/FraminghamRisk.Api --urls http://localhost:5095
+```
+
+Run the tests with `dotnet test`.
 
 ## API
 
-| Method | Route | Body | Returns |
-| --- | --- | --- | --- |
-| `POST` | `/api/assessments` | `PatientInput` | `RiskResult` (points, risk %, heart age, level); persists the assessment |
-| `GET` | `/api/assessments` | – | the caller's own recent assessments (scoped by `X-Session-Id`) |
-| `POST` | `/api/assessments/explain` | `PatientInput` | `{ summary, suggestions[], source }` (rate-limited) |
+| Method | Route | What it does |
+| --- | --- | --- |
+| `POST` | `/api/assessments` | Calculates and saves a result |
+| `GET` | `/api/assessments` | Your recent results (uses the `X-Session-Id` header) |
+| `POST` | `/api/assessments/explain` | Returns the AI report: `{ summary, suggestions, source }` |
+
+Example:
 
 ```bash
 curl -s -X POST http://localhost:5095/api/assessments -H "Content-Type: application/json" -d '{"age":50,"sex":"male","bpTreated":false,"systolicBp":130,"totalCholesterol":6.0,"hdl":1.0,"smoker":false,"diabetic":false}'
 # {"totalPoints":12,"riskPercent":"13.3","heartAge":"60","level":"Moderate"}
 ```
-
----
-
-## Deploy
-
-The C# API runs as a Docker container on **Render** (free tier; a `render.yaml` Blueprint is
-included), and the static SPA is served by **Firebase Hosting**. The SPA reaches the API via
-`VITE_API_URL`, and the API allows the Hosting origin through CORS. The AI key stays
-server-side as an environment variable on the API host. See **[DEPLOY.md](DEPLOY.md)** for
-step-by-step instructions.

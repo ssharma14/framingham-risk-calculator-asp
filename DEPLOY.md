@@ -1,6 +1,6 @@
 # Deployment
 
-Live setup — both pieces are on **no-cost** tiers (no credit card required):
+Live setup. Both pieces are on free tiers (no credit card needed):
 
 ```
 Browser ──▶ Firebase Hosting (static React build, web/dist)   [Spark/free plan]
@@ -8,7 +8,7 @@ Browser ──▶ Firebase Hosting (static React build, web/dist)   [Spark/free 
    └──────▶ Render (Docker container running the .NET API)     [free plan]
                  │  server-side LLM key (env var)
                  ▼
-            Groq (OpenAI-compatible) — with local fallback
+            Groq (OpenAI-compatible), with local fallback
 ```
 
 The SPA and the API are on **different origins**, so the API enables **CORS** for the
@@ -34,8 +34,8 @@ so it works cross-origin without third-party-cookie issues).
 
 > Free instances sleep after ~15 min idle; the first request then cold-starts (~30–50s).
 > SQLite lives on the container's ephemeral disk, so history resets when the instance
-> recycles — fine for a demo. For durable history, point the connection string at a managed
-> **Postgres** (e.g. Neon/Supabase free tier) — the code is already provider-agnostic.
+> recycles, which is fine for a demo. For durable history, point the connection string at a managed
+> **Postgres** (e.g. Neon/Supabase free tier). The code already supports switching providers.
 
 ---
 

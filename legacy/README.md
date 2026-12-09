@@ -6,4 +6,4 @@ It was built as an [OSCAR EMR](https://oscar-emr.com/) plugin form (note the `os
 attributes in `Site.master`).
 
 It's kept here for reference only. The maintained app is the modern .NET + React rewrite in
-the repository root — see the top-level [`README.md`](../README.md).
+the repository root. See the top-level [`README.md`](../README.md).
