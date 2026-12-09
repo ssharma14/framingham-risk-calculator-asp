@@ -4,20 +4,22 @@
    utilities (bg-brand, text-ink, border-line, …) so the components carry no
    hand-picked hex values. */
 @theme {
-  --color-brand: #2b8a9a;
-  --color-brand-dark: #237585;
+  /* Text and control colours below meet WCAG AA contrast on white:
+     4.5:1 for text, 3:1 for input borders. */
+  --color-brand: #1f6f7d;
+  --color-brand-dark: #185863;
   --color-ink: #0f3b46;
   --color-ink-soft: #2b3a3f;
   --color-muted: #5c6b70;
-  --color-faint: #8a979b;
+  --color-faint: #64737a;
   --color-page: #eef3f4;
   --color-surface: #ffffff;
   --color-line: #e3e8ea;
-  --color-line-soft: #cdd6d9;
+  --color-line-soft: #7f8d92;
   --color-tint: #f3f8f9;
   --color-tint-line: #d7e6e9;
 
-  --color-risk-low: #009590;
+  --color-risk-low: #007a75;
   --color-risk-moderate: #e0b500;
   --color-risk-high: #bf1e2e;
 

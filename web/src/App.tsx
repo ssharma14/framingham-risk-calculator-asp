@@ -7,7 +7,8 @@ import {
 import { fetchRisk, fetchExplanation, type Explanation } from './lib/api';
 import { initialForm, type FormState } from './lib/form';
 import { RiskForm } from './components/RiskForm';
-import { RiskResult as RiskResultCard, type SaveStatus } from './components/RiskResult';
+import { RiskResult as RiskResultCard } from './components/RiskResult';
+import { saveMessages, type SaveStatus } from './lib/saveStatus';
 import { HistoryTable } from './components/HistoryTable';
 import { useEntranceAnimation } from './hooks/useEntranceAnimation';
 import { useAssessmentHistory } from './hooks/useAssessmentHistory';
@@ -24,8 +25,20 @@ function App() {
   // calculation can't overwrite the status of a newer one.
   const runRef = useRef(0);
 
-  const pageRef = useEntranceAnimation<HTMLDivElement>();
+  const pageRef = useEntranceAnimation<HTMLElement>();
   const { history, reload } = useAssessmentHistory();
+
+  // One live region, mounted from the start, so screen readers hear the result
+  // and the save progress. A region added together with its text is often skipped.
+  let announcement = '';
+  if (result) {
+    const summary = `${result.level} risk. 10-year risk ${result.riskPercent}%. Heart age ${result.heartAge}.`;
+    // "Saved" can come ~30 s later, after the result was already read out; a
+    // failure can come at once, so it keeps the result in the same message.
+    if (saveStatus === 'idle') announcement = summary;
+    else if (saveStatus === 'saved') announcement = saveMessages.saved;
+    else announcement = `${summary} ${saveMessages[saveStatus]}`;
+  }
 
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -113,7 +126,11 @@ function App() {
   };
 
   return (
-    <div ref={pageRef} className="mx-auto max-w-[980px] px-4 pt-8 pb-16">
+    <main ref={pageRef} className="mx-auto max-w-[980px] px-4 pt-8 pb-16">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+
       <header data-enter className="mb-6 text-center">
         <h1 className="m-0 text-[1.9rem] font-bold text-ink">
           Framingham Risk Calculator
@@ -142,7 +159,7 @@ function App() {
       </div>
 
       <HistoryTable history={history} />
-    </div>
+    </main>
   );
 }
 

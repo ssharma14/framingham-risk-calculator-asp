@@ -26,9 +26,11 @@ export const spinnerClass =
   'inline-block size-[0.9em] shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent align-[-0.1em] motion-reduce:animate-none';
 export const btnSecondary = 'border-line-soft bg-surface text-ink-soft hover:bg-tint';
 
-// Literal strings so Tailwind's scanner keeps them.
-export const levelBg: Record<RiskResult['level'], string> = {
-  Low: 'bg-risk-low',
-  Moderate: 'bg-risk-moderate',
-  High: 'bg-risk-high',
+// Background + text colour per risk level, as literal strings so Tailwind's
+// scanner keeps them. White text is too faint on the yellow, so Moderate uses
+// dark text (6.2:1); the others use white (5:1 or more).
+export const levelBadge: Record<RiskResult['level'], string> = {
+  Low: 'bg-risk-low text-white',
+  Moderate: 'bg-risk-moderate text-ink',
+  High: 'bg-risk-high text-white',
 };

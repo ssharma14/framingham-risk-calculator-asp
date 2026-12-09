@@ -32,7 +32,8 @@ interface ChoiceProps {
 function BooleanChoice({ label, name, options, value, onSelect }: ChoiceProps) {
   return (
     <fieldset className={fieldClass}>
-      <span className={fieldLabel}>{label}</span>
+      {/* A legend (not a span) so screen readers announce the question with each option. */}
+      <legend className={`${fieldLabel} mb-1.5 p-0`}>{label}</legend>
       <div className={radioRow}>
         <label className={radioLabel}>
           <input
@@ -59,10 +60,18 @@ function BooleanChoice({ label, name, options, value, onSelect }: ChoiceProps) {
 
 export function RiskForm({ form, error, onChange, onSubmit, onReset }: RiskFormProps) {
   return (
-    <form data-enter className={cardClass} onSubmit={onSubmit}>
+    <form
+      data-enter
+      className={cardClass}
+      onSubmit={onSubmit}
+      aria-label="Patient details"
+      aria-describedby={error ? 'form-error' : undefined}
+    >
       <p className={noteClass}>
         For <b>primary prevention</b> in patients aged 30+. Not for those with known
         heart disease. Educational use only &mdash; not medical advice.
+        <br />
+        Fields marked * are required.
       </p>
 
       <label className={fieldClass}>
@@ -164,7 +173,10 @@ export function RiskForm({ form, error, onChange, onSubmit, onReset }: RiskFormP
         />
       </div>
 
-      {error && <p className="mt-4 mb-0 text-[0.9rem] text-risk-high">{error}</p>}
+      {/* Always rendered so screen readers announce the message when it appears. */}
+      <p id="form-error" role="alert" className={`mb-0 text-[0.9rem] text-risk-high ${error ? 'mt-4' : 'mt-0'}`}>
+        {error}
+      </p>
 
       <div className="mt-6 flex gap-3">
         <button type="submit" className={`${btnBase} ${btnPrimary}`}>

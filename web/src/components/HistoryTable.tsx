@@ -1,5 +1,5 @@
 import type { AssessmentSummary } from '../lib/api';
-import { cardClass, noteClass, headingClass, levelBg } from '../lib/ui';
+import { cardClass, noteClass, headingClass, levelBadge } from '../lib/ui';
 
 const columns = ['When', 'Age', 'Sex', 'Systolic', '10-yr risk', 'Heart age', 'Level'];
 const cellClass = 'whitespace-nowrap border-b border-line px-3 py-2.5';
@@ -44,7 +44,7 @@ export function HistoryTable({ history }: { history: AssessmentSummary[] }) {
                   <td className={cellClass}>{row.heartAge}</td>
                   <td className={cellClass}>
                     <span
-                      className={`inline-block rounded-full px-2.5 py-1 text-[0.78rem] font-bold text-white ${levelBg[row.level]}`}
+                      className={`inline-block rounded-full px-2.5 py-1 text-[0.78rem] font-bold ${levelBadge[row.level]}`}
                     >
                       {row.level}
                     </span>

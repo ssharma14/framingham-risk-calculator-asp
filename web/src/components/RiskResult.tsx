@@ -3,9 +3,9 @@ import gsap from 'gsap';
 import type { RiskResult as RiskResultData } from '../lib/framingham';
 import type { Explanation } from '../lib/api';
 import { prefersReducedMotion } from '../lib/animation';
-import { cardClass, headingClass, btnBase, btnPrimary, levelBg, spinnerClass } from '../lib/ui';
+import { saveMessages, type SaveStatus } from '../lib/saveStatus';
+import { cardClass, headingClass, btnBase, btnPrimary, levelBadge, spinnerClass } from '../lib/ui';
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
 
 interface RiskResultProps {
   result: RiskResultData | null;
@@ -15,12 +15,6 @@ interface RiskResultProps {
   saveStatus: SaveStatus;
   onExplain: () => void;
 }
-
-const saveMessages: Record<Exclude<SaveStatus, 'idle'>, string> = {
-  saving: 'Saving to your history… (the server can take up to 30 seconds to wake up)',
-  saved: 'Saved to your history.',
-  failed: "Couldn't reach the server, so this result wasn't saved to your history.",
-};
 
 const statClass = 'm-0 text-[1.25rem] font-bold text-ink';
 const rowClass =
@@ -36,6 +30,13 @@ export function RiskResult({
 }: RiskResultProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const percentRef = useRef<HTMLElement>(null);
+  const explanationRef = useRef<HTMLDivElement>(null);
+
+  // The "Explain" button is replaced by the explanation, so move focus to the
+  // explanation; otherwise keyboard focus falls back to the top of the page.
+  useEffect(() => {
+    if (explanation) explanationRef.current?.focus();
+  }, [explanation]);
 
   useEffect(() => {
     if (!result || prefersReducedMotion()) return;
@@ -86,7 +87,7 @@ export function RiskResult({
           )}
           <div
             data-reveal
-            className={`mb-5 inline-block rounded-full px-3.5 py-1.5 text-[0.95rem] font-bold text-white ${levelBg[result.level]}`}
+            className={`mb-5 inline-block rounded-full px-3.5 py-1.5 text-[0.95rem] font-bold ${levelBadge[result.level]}`}
           >
             {result.level} Risk
           </div>
@@ -110,9 +111,10 @@ export function RiskResult({
             {!explanation ? (
               <button
                 type="button"
-                className={`${btnBase} ${btnPrimary} w-full disabled:cursor-default disabled:opacity-65`}
-                onClick={onExplain}
-                disabled={explaining}
+                className={`${btnBase} ${btnPrimary} w-full aria-disabled:cursor-default aria-disabled:opacity-65`}
+                // aria-disabled rather than disabled: a disabled button drops keyboard focus.
+                onClick={() => !explaining && onExplain()}
+                aria-disabled={explaining}
               >
                 {explaining ? (
                   <span className="inline-flex items-center gap-2">
@@ -124,9 +126,15 @@ export function RiskResult({
                 )}
               </button>
             ) : (
-              <div className="rounded-[10px] border border-tint-line bg-tint px-[1.1rem] py-4">
+              <div
+                ref={explanationRef}
+                tabIndex={-1}
+                aria-labelledby="explanation-heading"
+                role="region"
+                className="rounded-[10px] border border-tint-line bg-tint px-[1.1rem] py-4 focus:outline-2 focus:outline-offset-2 focus:outline-brand"
+              >
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className="m-0 text-base font-semibold text-ink">
+                  <h3 id="explanation-heading" className="m-0 text-base font-semibold text-ink">
                     What this means
                   </h3>
                   <span className="rounded-full bg-tint-line px-2 py-0.5 text-[0.7rem] uppercase tracking-[0.04em] text-muted">
@@ -147,9 +155,8 @@ export function RiskResult({
             )}
           </div>
 
+          {/* Visual only: App's live region announces these to screen readers. */}
           <p
-            role="status"
-            aria-live="polite"
             className={`mt-4 mb-0 flex items-center gap-2 text-[0.82rem] ${
               saveStatus === 'failed' ? 'text-risk-high' : 'text-muted'
             }`}
